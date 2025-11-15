@@ -1,0 +1,139 @@
+version: '3.8'
+
+services:
+  mongodb:
+    image: mongo:4.4
+    container_name: librechat-mongodb
+    hostname: librechat-mongodb
+    restart: on-failure:5
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "mongo --eval 'quit(db.runCommand({ ping: 1 }).ok ? 0 : 1)' --quiet || exit 1"]
+      timeout: 10s
+      interval: 10s
+      retries: 10
+      start_period: 60s
+    environment:
+      TZ: ${TIMEZONE}
+      MONGO_INITDB_DATABASE: ${MONGO_DB}
+    volumes:
+      - ${DATA_PATH}/mongodb:/data/db:rw
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+        reservations:
+          memory: 512M
+
+  meilisearch:
+    image: getmeili/meilisearch:latest
+    container_name: librechat-meilisearch
+    hostname: librechat-meilisearch
+    restart: on-failure:5
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:7700/health"]
+      timeout: 10s
+      interval: 10s
+      retries: 5
+      start_period: 30s
+    environment:
+      TZ: ${TIMEZONE}
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY}
+      MEILI_NO_ANALYTICS: true
+      MEILI_ENV: production
+    volumes:
+      - ${DATA_PATH}/meilisearch:/meili_data:rw
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 256M
+
+  redis:
+    image: redis:alpine
+    container_name: librechat-redis
+    hostname: librechat-redis
+    restart: on-failure:5
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      timeout: 5s
+      interval: 10s
+      retries: 5
+      start_period: 10s
+    environment:
+      TZ: ${TIMEZONE}
+    volumes:
+      - ${DATA_PATH}/redis:/data:rw
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+        reservations:
+          memory: 128M
+
+  librechat:
+    image: librechat/librechat:latest
+    container_name: librechat
+    hostname: librechat
+    restart: on-failure:5
+    user: 0:0
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      mongodb:
+        condition: service_started
+      meilisearch:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - ${LIBRECHAT_PORT}:3080
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 3080 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 90s
+    environment:
+      TZ: ${TIMEZONE}
+      HOST: ${HOST:-0.0.0.0}
+      PORT: 3080
+      DOMAIN_CLIENT: ${DOMAIN_CLIENT}
+      DOMAIN_SERVER: ${DOMAIN_SERVER}
+      MONGO_URI: mongodb://librechat-mongodb:27017/${MONGO_DB}
+      MEILI_HOST: http://librechat-meilisearch:7700
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY}
+      USE_REDIS: ${USE_REDIS:-true}
+      REDIS_URI: redis://librechat-redis:6379
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
+      JWT_EXPIRY: ${JWT_EXPIRY:-15m}
+      JWT_REFRESH_EXPIRY: ${JWT_REFRESH_EXPIRY:-7d}
+      CREDS_KEY: ${CREDS_KEY}
+      NODE_ENV: production
+      # AI Provider API Keys
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
+      # Authentication Settings
+      ALLOW_EMAIL_LOGIN: ${ALLOW_EMAIL_LOGIN:-true}
+      ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-true}
+      ALLOW_SOCIAL_LOGIN: ${ALLOW_SOCIAL_LOGIN:-true}
+      ALLOW_PASSWORD_RESET: ${ALLOW_PASSWORD_RESET:-true}
+    volumes:
+      - ${DATA_PATH}/librechat/logs:/app/logs:rw
+      - ${DATA_PATH}/librechat/uploads:/app/uploads:rw
+      - ${DATA_PATH}/librechat/config:/app/config:rw
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+        reservations:
+          memory: 512M
+
