@@ -288,6 +288,10 @@ Minimum recommended resources:
 - [LibreChat GitHub](https://github.com/danny-avila/LibreChat)
 - [Docker Compose Documentation](https://docs.docker.com/compose/)
 
+## Support the project
+
+This Docker Compose setup is free to use. If it's useful to you, you can support its development through [GitHub Sponsors](https://github.com/sponsors/scdemanett) or [Ko-fi](https://ko-fi.com/multimediality). Donations go to this project's developer, not to LibreChat.
+
 ## License
 
 This Docker Compose configuration is provided as-is. LibreChat itself is licensed under its own terms.
